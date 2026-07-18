@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USB-C 一插即用 鍵盤</title>
+    <script src="https://cdn.jsdelivr.net/npm/@yume-chan/ya-webadb@latest/dist/ya-webadb.umd.js"></script>
+    <style>
+        body { font-family: Arial; padding: 20px; text-align: center; background: #f8f9fa; }
+        h1 { color: #333; }
+        #status { margin: 15px; padding: 15px; font-size: 18px; border-radius: 8px; min-height: 60px; }
+        input { padding: 15px; width: 70%; font-size: 20px; margin: 10px 0; }
+        button { padding: 12px 25px; font-size: 16px; margin: 5px; }
+    </style>
+</head>
+<body>
+    <h1>USB-C 一插即用鍵盤</h1>
+    <p>插上手機 → 點連接 → 打字 Enter 送出</p>
+    
+    <button onclick="connectDevice()">🔌 連接 USB-C 手機</button>
+    <div id="status">等待連接...</div>
+    
+    <input id="inputText" type="text" placeholder="在這裡打字，按 Enter 送出" autofocus 
+           onkeypress="if(event.key === 'Enter') sendText()">
+    
+    <script>
+        let adbClient = null;
+        let device = null;
+        const statusEl = document.getElementById('status');
+
+        async function connectDevice() {
+            statusEl.textContent = "正在連接...";
+            try {
+                // 使用 ya-webadb
+                const { Adb } = window.YaWebAdb;
+                const transport = await Adb.createTransportFromUsb();
+                adbClient = await Adb.create(transport);
+
+                device = transport.device;
+                statusEl.style.background = "#d4edda";
+                statusEl.textContent = `✅ 已連接！現在打字即可傳送到手機`;
+
+                console.log("ya-webadb 連接成功", device);
+            } catch (err) {
+                statusEl.style.background = "#f8d7da";
+                statusEl.textContent = "❌ 連接失敗: " + err.message + "\n請確認手機允許 USB 偵錯";
+            }
+        }
+
+        async function sendText() {
+            const input = document.getElementById('inputText');
+            const text = input.value.trim();
+            
+            if (!adbClient || !text) {
+                if (!adbClient) statusEl.textContent = "請先連接手機";
+                return;
+            }
+
+            try {
+                // 使用 ADB 送文字
+                await adbClient.shell(`input text "${text.replace(/"/g, '\\"')}"`);
+                
+                input.value = ""; // 清空
+                const old = statusEl.textContent;
+                statusEl.textContent = `✅ 已送出: ${text}`;
+                setTimeout(() => statusEl.textContent = old, 1200);
+            } catch (e) {
+                statusEl.textContent = "送出失敗: " + e.message;
+            }
+        }
+
+        // 自動偵測已連接裝置
+        window.onload = async () => {
+            const devices = await navigator.usb.getDevices();
+            if (devices.length > 0) {
+                connectDevice();
+            }
+        };
+    </script>
+</body>
+</html>
